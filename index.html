@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brothers vs Sisters Scoreboard</title>
+<meta name="claude:search" content="A live two-team scoreboard for Brothers and Sisters. A master screen shows both scores large, while phones add or remove points. Two solid colour halves, blue and magenta.">
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wght@600;900&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#fff;--ink:#14162b;--b:#1747d1;--s:#c2186a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14162b;--ink:#fff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#14162b;--ink:#fff;color-scheme:dark}
+*{box-sizing:inherit;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:Anybody,system-ui,sans-serif;display:flex;flex-direction:column}
+nav{display:flex;gap:6px;padding:8px}
+button{font:inherit;font-weight:600;border:2px solid currentColor;background:none;color:inherit;border-radius:8px;padding:10px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4}
+nav button{flex:1}
+nav button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+#status{text-align:center;padding:0 8px 8px;font-size:.85rem}
+main{flex:1;display:flex;flex-wrap:wrap}
+section{flex:1 1 300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;color:#fff}
+#brothers{background:var(--b)}#sisters{background:var(--s)}
+h2{font-size:clamp(1.5rem,5vw,3.5rem)}
+output{font-weight:900;font-size:clamp(5rem,22vw,18rem);line-height:1;font-variant-numeric:tabular-nums}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ctl button{font-size:1.6rem;min-width:88px;padding:18px}
+body[data-v=master] .ctl,body[data-v=brothers] #sisters,body[data-v=sisters] #brothers{display:none}
+body:not([data-v=master]) #reset{display:none}
+#reset{margin:8px;align-self:center}
+</style>
+</head>
+<body data-v="master">
+<nav><button data-go="master">Master</button><button data-go="brothers">Brothers</button><button data-go="sisters">Sisters</button></nav>
+<p id="status" role="status">Connecting…</p>
+<main></main>
+<button id="reset" disabled>Reset scores</button>
+<script>
+// Inga unga Firebase database URL-a paste pannunga
+const DB_URL="PASTE_YOUR_DATABASE_URL_HERE";
+const teams={brothers:"Brothers",sisters:"Sisters"},score={brothers:0,sisters:0};
+let armed;
+const $=s=>document.querySelector(s),say=t=>$("#status").textContent=t;
+const url=()=>DB_URL.replace(/\/+$/,"")+"/scores.json";
+for(const [k,n] of Object.entries(teams)){
+ $("main").insertAdjacentHTML("beforeend",`<section id="${k}"><h2>${n}</h2><output>0</output><div class="ctl">${[-1,1,5,10].map(d=>`<button data-k="${k}" data-d="${d}" disabled>${d>0?"+":"−"}${Math.abs(d)}</button>`).join("")}</div></section>`);
+}
+const enable=on=>document.querySelectorAll("[data-k],#reset").forEach(b=>b.disabled=!on);
+async function load(){
+ try{
+  const r=await fetch(url(),{cache:"no-store"});if(!r.ok)throw 0;
+  const d=await r.json()||{};
+  for(const k in teams)$(`#${k} output`).textContent=d[k]||0;
+  enable(true);say("Live");
+ }catch(e){say("Cannot reach the database. Check the URL, rules and internet.")}
+}
+async function send(body){
+ try{const r=await fetch(url(),{method:"PATCH",body:JSON.stringify(body)});if(!r.ok)throw 0;say("Saved")}
+ catch(e){say("Score not saved. Check the internet and tap again.")}
+}
+function view(){
+ const h=location.hash.slice(1),v=teams[h]?h:"master";
+ document.body.dataset.v=v;
+ document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.go===v));
+}
+addEventListener("hashchange",view);view();
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.go){location.hash=b.dataset.go;view()}
+ else if(b.dataset.k)send({[b.dataset.k]:{".sv":{increment:Number(b.dataset.d)}}});
+ else if(b.id==="reset"){
+  if(armed){clearTimeout(armed);armed=0;b.textContent="Reset scores";send({brothers:0,sisters:0})}
+  else{b.textContent="Tap again to reset both to 0";armed=setTimeout(()=>{armed=0;b.textContent="Reset scores"},4000)}
+ }
+});
+if(DB_URL.startsWith("https://")){
+ const es=new EventSource(url());
+ es.addEventListener("put",load);es.addEventListener("patch",load);
+ es.onerror=()=>{enable(false);say("Reconnecting…")};
+}else say("Database URL innum paste pannala.");
+</script>
+</body>
+</html>
